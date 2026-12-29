@@ -1,7 +1,42 @@
 import 'dotenv/config';
 import express from 'express'; import mongoose from 'mongoose'; import cors from 'cors'; import helmet from 'helmet'; import morgan from 'morgan'; import rateLimit from 'express-rate-limit'; import bcrypt from 'bcryptjs'; import jwt from 'jsonwebtoken';
 import {User,Employee,Department,Attendance,Leave,Payroll,Notification} from './models.js';
-const app=express(); app.use(helmet()); app.use(cors({origin:process.env.CLIENT_URL||'http://localhost:5173'})); app.use(express.json({limit:'1mb'})); app.use(morgan('dev')); app.use('/api/auth',rateLimit({windowMs:15*60*1000,max:100}));
+const app=express();
+
+
+app.use(helmet());
+
+const allowedOrigins = [
+  "https://hrms-pink-tau.vercel.app",
+  "https://hrms-o0xndisuz-codeverse7.vercel.app",
+  "http://localhost:5173"
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("CORS: Origin not allowed"));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
+
+app.use(express.json({ limit: "1mb" }));
+app.use(morgan("dev"));
+
+app.use(
+  "/api/auth",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 100
+  })
+);
+
+app.use(helmet()); app.use(cors({origin:process.env.CLIENT_URL||'http://localhost:5173'})); app.use(express.json({limit:'1mb'})); app.use(morgan('dev')); app.use('/api/auth',rateLimit({windowMs:15*60*1000,max:100}));
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const auth=asyncRoute(async(req,res,next)=>{const token=req.headers.authorization?.split(' ')[1]; if(!token) return res.status(401).json({message:'Authentication required'}); try{const p=jwt.verify(token,process.env.JWT_SECRET); req.user=await User.findById(p.id).select('-password'); if(!req.user||!req.user.active) return res.status(401).json({message:'Account unavailable'}); next();}catch{return res.status(401).json({message:'Invalid or expired token'});}});
 const allow=(...roles)=>(req,res,next)=>roles.includes(req.user.role)?next():res.status(403).json({message:'You do not have permission for this action'});
